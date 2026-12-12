@@ -1,0 +1,11 @@
+{
+  "name": "fest-sponsorship-planner",
+  "version": "1.0.0",
+  "description": "College fest sponsorship planner: greedy vs 0/1 knapsack DP (AdPack)",
+  "main": "knapsack.js",
+  "scripts": {
+    "test": "node knapsack.js",
+    "benchmark": "node benchmark.js",
+    "start": "node server.js"
+  }
+}
