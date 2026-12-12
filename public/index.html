@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fest Sponsorship Planner</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#16213a;--mute:#5d6882;--line:#d9deea;--dp:#0e8f7e;--gr:#6b4fd8;--warn:#b45309;--warnbg:#fff1d6;--field:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#10162a;--card:#1a2340;--ink:#eef1fa;--mute:#a1abc6;--line:#2c3860;--dp:#3fd1bd;--gr:#a592ff;--warn:#ffd27a;--warnbg:#4a3411;--field:#121a33}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:28px 18px 60px}
+h1{font:800 clamp(28px,5vw,44px)/1.05 "Trebuchet MS","Segoe UI",sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 24px;max-width:62ch}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+h2{font-size:18px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:14px;padding:4px 6px}
+td{padding:4px 6px}
+input[type=text],input[type=number]{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
+input:focus-visible,button:focus-visible{outline:3px solid var(--gr);outline-offset:1px}
+.num{width:110px}
+button{font:inherit;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:8px;padding:8px 14px;cursor:pointer}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.x{padding:6px 10px;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.budget{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.budget input[type=number]{width:140px}
+.budget input[type=range]{flex:1;min-width:200px;accent-color:var(--gr)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:720px){.cards{grid-template-columns:1fr}.num{width:80px}}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;border-top:5px solid var(--gr)}
+.card.dp{border-top-color:var(--dp)}
+.card h3{margin:0 0 4px;font-size:16px}
+.big{font:800 34px/1.1 "Trebuchet MS",sans-serif}
+.card ul{margin:10px 0 0;padding-left:18px}
+.meta{color:var(--mute);font-size:14px}
+.badge{display:inline-block;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:8px 16px;font-weight:700;margin-bottom:14px}
+.badge.zero{background:transparent;color:var(--mute);border-color:var(--line)}
+canvas{width:100%;height:280px;display:block}
+.err{color:#c0392b;min-height:1.4em;margin-top:8px}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<main>
+<h1>Fest Sponsorship Planner</h1>
+<p class="sub">Pick the sponsorship options that earn the most within the committee's budget. Greedy picks by best return per rupee. DP checks every combination and finds the true best. Costs and returns are whole numbers (₹ thousand).</p>
+
+<section>
+  <h2>Sponsorship options</h2>
+  <table>
+    <thead><tr><th>Option</th><th>Cost</th><th>Expected return</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="row">
+    <button id="add">Add option</button>
+    <button id="csvBtn">Upload CSV</button>
+    <input id="csv" type="file" accept=".csv,text/csv" hidden>
+    <button id="brief">Load brief example</button>
+    <button id="fest">Load fest sample</button>
+  </div>
+  <div class="err" id="err" role="alert"></div>
+</section>
+
+<section>
+  <h2>Budget and what-if</h2>
+  <div class="budget">
+    <label for="budget">Budget</label>
+    <input id="budget" type="number" min="0" step="1" value="100">
+    <input id="slider" type="range" min="0" max="200" value="100" aria-label="What-if budget">
+    <button class="primary" id="go">Optimize</button>
+  </div>
+  <p class="meta" id="sliderNote">Drag the slider to see how the result changes as the budget moves.</p>
+</section>
+
+<section>
+  <h2>Result</h2>
+  <div id="badge"></div>
+  <div class="cards">
+    <div class="card"><h3>Greedy</h3><div class="big" id="gRev">-</div><div class="meta" id="gUsed"></div><ul id="gList"></ul></div>
+    <div class="card dp"><h3>Dynamic programming</h3><div class="big" id="dRev">-</div><div class="meta" id="dUsed"></div><ul id="dList"></ul></div>
+  </div>
+  <p class="meta" id="runtime"></p>
+</section>
+
+<section>
+  <h2>Revenue lost by greedy, by budget</h2>
+  <canvas id="chart" role="img" aria-label="Line chart of revenue gap between DP and greedy across budgets"></canvas>
+  <div class="legend"><span><i style="background:var(--gr)"></i>Greedy revenue</span><span><i style="background:var(--dp)"></i>DP revenue</span><span><i style="background:var(--warn)"></i>Gap (bars)</span></div>
+</section>
+</main>
+
+<script>
+const FEST=[["Title banner",40,62],["Stage naming rights",55,90],["Food stall",30,44],["Gaming stall",25,36],["Instagram post pack",10,18],["Entry gate branding",35,50],["Workshop track",45,66],["Standee set",15,20]];
+const BRIEF=[["A",6,10],["B",5,6],["C",5,6]];
+let items=[];
+const $=id=>document.getElementById(id);
+const fmt=n=>"₹"+Number(n).toLocaleString("en-IN")+"k";
+
+function setItems(list,budget){items=list.map(([name,cost,value])=>({name,cost,value}));renderRows();if(budget!=null)setBudget(budget);run();}
+function setBudget(b){$("budget").value=b;$("slider").value=b;}
+function renderRows(){
+  $("rows").innerHTML="";
+  items.forEach((it,i)=>{
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><input type="text" aria-label="Option name"></td><td><input class="num" type="number" min="1" step="1" aria-label="Cost"></td><td><input class="num" type="number" min="0" step="1" aria-label="Expected return"></td><td><button class="x" aria-label="Remove option">✕</button></td>`;
+    const [n,c,v]=tr.querySelectorAll("input");
+    n.value=it.name;c.value=it.cost;v.value=it.value;
+    n.oninput=()=>{it.name=n.value};
+    c.oninput=()=>{it.cost=c.value;updateSliderMax()};
+    v.oninput=()=>{it.value=v.value};
+    tr.querySelector("button").onclick=()=>{items.splice(i,1);renderRows();updateSliderMax();run()};
+    $("rows").appendChild(tr);
+  });
+  updateSliderMax();
+}
+function updateSliderMax(){
+  const total=items.reduce((s,x)=>s+(Number(x.cost)||0),0);
+  $("slider").max=Math.max(total,1);
+}
+function payload(budget){return{budget:Number(budget),campaigns:items.map(i=>({name:i.name,cost:Number(i.cost),value:Number(i.value)}))}}
+async function post(url,body){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json();if(!r.ok)throw new Error(j.error);return j;
+}
+function list(el,sel){el.innerHTML=sel.length?sel.map(s=>`<li>${esc(s.name)} <span class="meta">(cost ${s.cost}, return ${s.value})</span></li>`).join(""):"<li>Nothing fits</li>"}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+async function run(){
+  $("err").textContent="";
+  try{
+    const budget=$("budget").value;
+    const r=await post("/optimize",payload(budget));
+    $("gRev").textContent=fmt(r.greedy.revenue);$("gUsed").textContent=`Budget used: ${fmt(r.greedy.budgetUsed)} of ${fmt(budget)}`;list($("gList"),r.greedy.selected);
+    $("dRev").textContent=fmt(r.dp.revenue);$("dUsed").textContent=`Budget used: ${fmt(r.dp.budgetUsed)} of ${fmt(budget)}`;list($("dList"),r.dp.selected);
+    const lost=r.revenueLostByGreedy;
+    $("badge").innerHTML=lost>0?`<span class="badge">Revenue lost by greedy: ${fmt(lost)} (${r.revenueLostPercent.toFixed(1)}%)</span>`:`<span class="badge zero">Greedy matches DP at this budget</span>`;
+    $("runtime").textContent=`DP solved ${items.length} options at budget ${budget} in ${r.dpMs.toFixed(2)} ms (O(n·W) = ${items.length*budget} table cells).`;
+    const sweepMax=Math.max(Number($("slider").max),Number(budget),1);
+    const s=await post("/sweep",{...payload(sweepMax),steps:Math.min(60,sweepMax)});
+    drawChart(s.points,Number(budget));
+  }catch(e){$("err").textContent=e.message}
+}
+
+function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function drawChart(pts,marker){
+  const cv=$("chart"),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+  const L=48,R=12,T=10,B=28,pw=W-L-R,ph=H-T-B;
+  const maxB=pts[pts.length-1].budget,maxY=Math.max(...pts.map(p=>p.dp),1);
+  const X=b=>L+(b/maxB)*pw,Y=v=>T+ph-(v/maxY)*ph;
+  g.font="12px sans-serif";g.fillStyle=cssVar("--mute");g.strokeStyle=cssVar("--line");
+  for(let k=0;k<=4;k++){const v=maxY*k/4,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(Math.round(v),6,y+4)}
+  g.fillText("Budget",W/2-20,H-6);
+  const bw=Math.max(2,pw/pts.length*.6),maxGap=Math.max(...pts.map(p=>p.gap),1);
+  g.fillStyle=cssVar("--warn");g.globalAlpha=.55;
+  pts.forEach(p=>{const h=(p.gap/maxGap)*ph*.35;g.fillRect(X(p.budget)-bw/2,T+ph-h,bw,h)});g.globalAlpha=1;
+  const line=(key,col)=>{g.strokeStyle=cssVar(col);g.lineWidth=2.5;g.beginPath();pts.forEach((p,i)=>{i?g.lineTo(X(p.budget),Y(p[key])):g.moveTo(X(p.budget),Y(p[key]))});g.stroke()};
+  line("greedy","--gr");line("dp","--dp");
+  g.strokeStyle=cssVar("--ink");g.lineWidth=1;g.setLineDash([4,4]);g.beginPath();g.moveTo(X(marker),T);g.lineTo(X(marker),T+ph);g.stroke();g.setLineDash([]);
+}
+
+let timer;
+$("go").onclick=run;
+$("budget").oninput=e=>{$("slider").value=e.target.value;clearTimeout(timer);timer=setTimeout(run,250)};
+$("slider").oninput=e=>{$("budget").value=e.target.value;clearTimeout(timer);timer=setTimeout(run,60)};
+$("add").onclick=()=>{items.push({name:"New option",cost:10,value:10});renderRows()};
+$("brief").onclick=()=>setItems(BRIEF,10);
+$("fest").onclick=()=>setItems(FEST,100);
+$("csvBtn").onclick=()=>$("csv").click();
+$("csv").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const lines=(await f.text()).split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const rows=lines.slice(/name/i.test(lines[0])?1:0).map(l=>l.split(","));
+  const bad=rows.find(r=>r.length<3||!(parseInt(r[1])>=1)||isNaN(Number(r[2])));
+  if(bad){$("err").textContent="CSV needs the columns name, cost, value. Cost must be a whole number of at least 1.";e.target.value="";return}
+  setItems(rows.map(r=>[r[0].trim(),parseInt(r[1]),Number(r[2])]));e.target.value="";
+};
+window.addEventListener("resize",()=>run());
+setItems(FEST,100);
+</script>
+</body>
+</html>
