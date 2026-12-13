@@ -63,6 +63,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       return res.end(fs.readFileSync(path.join(__dirname, "public", "index.html")));
     }
+    if (req.method === "GET" && req.url === "/campaign-template.html") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end(fs.readFileSync(path.join(__dirname, "public", "campaign-template.html")));
+    }
     if (req.method === "GET" && req.url === "/sample_campaigns.csv") {
       res.writeHead(200, { "Content-Type": "text/csv" });
       return res.end(fs.readFileSync(path.join(__dirname, "sample_campaigns.csv")));

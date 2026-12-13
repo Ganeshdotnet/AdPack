@@ -5,14 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fest Sponsorship Planner</title>
 <style>
-:root{--bg:#f4f6fb;--card:#fff;--ink:#16213a;--mute:#5d6882;--line:#d9deea;--dp:#0e8f7e;--gr:#6b4fd8;--warn:#b45309;--warnbg:#fff1d6;--field:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#10162a;--card:#1a2340;--ink:#eef1fa;--mute:#a1abc6;--line:#2c3860;--dp:#3fd1bd;--gr:#a592ff;--warn:#ffd27a;--warnbg:#4a3411;--field:#121a33}}
+:root{color-scheme:light;--bg:#ffffff;--card:#ffffff;--ink:#16213a;--mute:#5d6882;--line:#dce2ee;--dp:#0e8f7e;--gr:#6b4fd8;--warn:#b45309;--warnbg:#fff1d6;--field:#ffffff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,-apple-system,sans-serif}
 main{max-width:1080px;margin:0 auto;padding:28px 18px 60px}
 h1{font:800 clamp(28px,5vw,44px)/1.05 "Trebuchet MS","Segoe UI",sans-serif;letter-spacing:-.02em;margin:0 0 6px}
 .sub{color:var(--mute);margin:0 0 24px;max-width:62ch}
-section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px;box-shadow:0 1px 3px rgba(22,33,58,.04)}
 h2{font-size:18px;margin:0 0 12px}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-weight:600;color:var(--mute);font-size:14px;padding:4px 6px}
@@ -29,7 +28,7 @@ button.x{padding:6px 10px;color:var(--mute)}
 .budget input[type=range]{flex:1;min-width:200px;accent-color:var(--gr)}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:720px){.cards{grid-template-columns:1fr}.num{width:80px}}
-.card{border:1px solid var(--line);border-radius:12px;padding:14px;border-top:5px solid var(--gr)}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;border-top:5px solid var(--gr);background:var(--card)}
 .card.dp{border-top-color:var(--dp)}
 .card h3{margin:0 0 4px;font-size:16px}
 .big{font:800 34px/1.1 "Trebuchet MS",sans-serif}
@@ -37,7 +36,11 @@ button.x{padding:6px 10px;color:var(--mute)}
 .meta{color:var(--mute);font-size:14px}
 .badge{display:inline-block;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn);border-radius:999px;padding:8px 16px;font-weight:700;margin-bottom:14px}
 .badge.zero{background:transparent;color:var(--mute);border-color:var(--line)}
-canvas{width:100%;height:280px;display:block}
+.chart-wrap{position:relative}
+canvas{width:100%;height:280px;display:block;cursor:crosshair}
+.tip{position:absolute;pointer-events:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.5;box-shadow:0 8px 20px rgba(22,33,58,.12);white-space:nowrap;z-index:10}
+.tip-title{font-weight:700;margin-bottom:4px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.tip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
 .err{color:#c0392b;min-height:1.4em;margin-top:8px}
 .legend{display:flex;gap:16px;font-size:14px;color:var(--mute);margin-top:6px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
@@ -87,7 +90,10 @@ canvas{width:100%;height:280px;display:block}
 
 <section>
   <h2>Revenue lost by greedy, by budget</h2>
-  <canvas id="chart" role="img" aria-label="Line chart of revenue gap between DP and greedy across budgets"></canvas>
+  <div class="chart-wrap">
+    <canvas id="chart" role="img" aria-label="Line chart of revenue gap between DP and greedy across budgets"></canvas>
+    <div id="tip" class="tip" hidden></div>
+  </div>
   <div class="legend"><span><i style="background:var(--gr)"></i>Greedy revenue</span><span><i style="background:var(--dp)"></i>DP revenue</span><span><i style="background:var(--warn)"></i>Gap (bars)</span></div>
 </section>
 </main>
@@ -96,6 +102,7 @@ canvas{width:100%;height:280px;display:block}
 const FEST=[["Title banner",40,62],["Stage naming rights",55,90],["Food stall",30,44],["Gaming stall",25,36],["Instagram post pack",10,18],["Entry gate branding",35,50],["Workshop track",45,66],["Standee set",15,20]];
 const BRIEF=[["A",6,10],["B",5,6],["C",5,6]];
 let items=[];
+let chartState={pts:[],marker:0,hoverIdx:-1};
 const $=id=>document.getElementById(id);
 const fmt=n=>"₹"+Number(n).toLocaleString("en-IN")+"k";
 
@@ -140,17 +147,27 @@ async function run(){
     $("runtime").textContent=`DP solved ${items.length} options at budget ${budget} in ${r.dpMs.toFixed(2)} ms (O(n·W) = ${items.length*budget} table cells).`;
     const sweepMax=Math.max(Number($("slider").max),Number(budget),1);
     const s=await post("/sweep",{...payload(sweepMax),steps:Math.min(60,sweepMax)});
-    drawChart(s.points,Number(budget));
+    chartState={pts:s.points,marker:Number(budget),hoverIdx:-1};
+    $("tip").hidden=true;
+    drawChart();
   }catch(e){$("err").textContent=e.message}
 }
 
 function cssVar(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
-function drawChart(pts,marker){
-  const cv=$("chart"),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
-  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+function chartMetrics(){
+  const cv=$("chart"),W=cv.clientWidth,H=cv.clientHeight;
   const L=48,R=12,T=10,B=28,pw=W-L-R,ph=H-T-B;
-  const maxB=pts[pts.length-1].budget,maxY=Math.max(...pts.map(p=>p.dp),1);
-  const X=b=>L+(b/maxB)*pw,Y=v=>T+ph-(v/maxY)*ph;
+  const pts=chartState.pts;
+  const maxB=Math.max(pts[pts.length-1].budget,1);
+  const maxY=Math.max(...pts.map(p=>p.dp),1);
+  return {cv,W,H,L,R,T,B,pw,ph,pts,X:b=>L+(b/maxB)*pw,Y:v=>T+ph-(v/maxY)*ph,maxY};
+}
+function drawChart(){
+  const {pts,marker,hoverIdx}=chartState;
+  if(!pts.length)return;
+  const {cv,W,H,L,R,T,B,pw,ph,X,Y,maxY}=chartMetrics();
+  const dpr=window.devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;const g=cv.getContext("2d");g.scale(dpr,dpr);g.clearRect(0,0,W,H);
   g.font="12px sans-serif";g.fillStyle=cssVar("--mute");g.strokeStyle=cssVar("--line");
   for(let k=0;k<=4;k++){const v=maxY*k/4,y=Y(v);g.beginPath();g.moveTo(L,y);g.lineTo(W-R,y);g.stroke();g.fillText(Math.round(v),6,y+4)}
   g.fillText("Budget",W/2-20,H-6);
@@ -160,7 +177,41 @@ function drawChart(pts,marker){
   const line=(key,col)=>{g.strokeStyle=cssVar(col);g.lineWidth=2.5;g.beginPath();pts.forEach((p,i)=>{i?g.lineTo(X(p.budget),Y(p[key])):g.moveTo(X(p.budget),Y(p[key]))});g.stroke()};
   line("greedy","--gr");line("dp","--dp");
   g.strokeStyle=cssVar("--ink");g.lineWidth=1;g.setLineDash([4,4]);g.beginPath();g.moveTo(X(marker),T);g.lineTo(X(marker),T+ph);g.stroke();g.setLineDash([]);
+
+  if(hoverIdx>=0&&pts[hoverIdx]){
+    const p=pts[hoverIdx],hx=X(p.budget);
+    g.strokeStyle=cssVar("--mute");g.lineWidth=1;g.beginPath();g.moveTo(hx,T);g.lineTo(hx,T+ph);g.stroke();
+    const dot=(val,col)=>{
+      g.beginPath();g.arc(hx,Y(val),5,0,Math.PI*2);
+      g.fillStyle=cssVar(col);g.fill();
+      g.lineWidth=2;g.strokeStyle=cssVar("--card");g.stroke();
+    };
+    dot(p.greedy,"--gr");
+    dot(p.dp,"--dp");
+  }
 }
+
+$("chart").addEventListener("pointermove",e=>{
+  const {pts}=chartState;
+  if(!pts.length)return;
+  const {cv,W,H,L,R,X,Y}=chartMetrics();
+  const rect=cv.getBoundingClientRect();
+  const mx=e.clientX-rect.left;
+  if(mx<L-10||mx>W-R+10){hideTip();return}
+  let best=0,bestDist=Infinity;
+  pts.forEach((p,i)=>{const d=Math.abs(X(p.budget)-mx);if(d<bestDist){bestDist=d;best=i}});
+  if(chartState.hoverIdx!==best){chartState.hoverIdx=best;drawChart()}
+  const p=pts[best],tip=$("tip"),gap=p.gap??(p.dp-p.greedy);
+  tip.innerHTML=`<div class="tip-title">Budget: ${fmt(p.budget)}</div><div><i style="background:var(--gr)"></i>Greedy: <b>${fmt(p.greedy)}</b></div><div><i style="background:var(--dp)"></i>Knapsack (DP): <b>${fmt(p.dp)}</b></div><div><i style="background:var(--warn)"></i>Gap: <b>${fmt(gap)}</b></div>`;
+  tip.hidden=false;
+  const px=X(p.budget),py=Math.min(Y(p.dp),Y(p.greedy));
+  const tw=tip.offsetWidth,th=tip.offsetHeight;
+  let tx=px+14;if(tx+tw>W-6)tx=px-tw-14;tx=Math.max(6,tx);
+  const ty=Math.max(6,Math.min(H-th-6,py-th/2));
+  tip.style.left=tx+"px";tip.style.top=ty+"px";
+});
+function hideTip(){if(chartState.hoverIdx!==-1){chartState.hoverIdx=-1;drawChart()}$("tip").hidden=true}
+$("chart").addEventListener("pointerleave",hideTip);
 
 let timer;
 $("go").onclick=run;
@@ -178,7 +229,7 @@ $("csv").onchange=async e=>{
   if(bad){$("err").textContent="CSV needs the columns name, cost, value. Cost must be a whole number of at least 1.";e.target.value="";return}
   setItems(rows.map(r=>[r[0].trim(),parseInt(r[1]),Number(r[2])]));e.target.value="";
 };
-window.addEventListener("resize",()=>run());
+window.addEventListener("resize",()=>chartState.pts.length?drawChart():run());
 setItems(FEST,100);
 </script>
 </body>
