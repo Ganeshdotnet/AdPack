@@ -1,4 +1,4 @@
-# Fest Sponsorship Planner (AdPack)
+  # Fest Sponsorship Planner (AdPack)
 
 Greedy vs 0/1 knapsack DP for choosing college fest sponsorship options within a budget.
 Zero dependencies: you only need Node.js 16+ (https://nodejs.org).
